@@ -5,6 +5,7 @@
 
 #define LONGITUD_COMANDO 100
 
+// PROTOTYPES
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
 int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
 void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
@@ -89,4 +90,36 @@ int main() {
          return 0;
       }
      }
+}
+
+// FUNCTIONS
+int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2) {
+   char sobrante[LONGITUD_COMANDO];
+   int leidos, nargs, i;
+
+   orden[0] = argumento1[0] = argumento2[0] = '\0';
+   leidos = sscanf(strcomando, "%99s %99s %99s %99s", orden, argumento1, argumento2, sobrante);
+   if (leidos <= 0)
+      return 1;                     /* linea vacia: se vuelve a pedir sin mensaje */
+
+   for (i = 0; orden[i] != '\0'; i++)
+      orden[i] = (char) tolower((unsigned char) orden[i]);
+
+   if (strcmp(orden, "info") == 0 || strcmp(orden, "bytemaps") == 0 ||
+       strcmp(orden, "dir") == 0 || strcmp(orden, "salir") == 0) {
+      nargs = 0;
+   } else if (strcmp(orden, "imprimir") == 0 || strcmp(orden, "remove") == 0) {
+      nargs = 1;
+   } else if (strcmp(orden, "rename") == 0 || strcmp(orden, "copy") == 0) {
+      nargs = 2;
+   } else {
+      printf("ERROR: Comando ilegal [bytemaps,copy,dir,info,imprimir,rename,remove,salir]\n");
+      return 1;
+   }
+
+   if (leidos - 1 != nargs) {
+      printf("ERROR: %s necesita %d argumento(s)\n", orden, nargs);
+      return 1;
+   }
+   return 0;
 }
