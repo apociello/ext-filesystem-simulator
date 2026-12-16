@@ -4,6 +4,10 @@
 #include "cabeceras.h"
 
 #define LONGITUD_COMANDO 100
+#define BLOQUE_SUPERBLOQUE 0
+#define BLOQUE_BYTEMAPS    1
+#define BLOQUE_INODOS      2
+#define BLOQUE_DIRECTORIO  3
 
 // PROTOTYPES
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
@@ -26,6 +30,7 @@ void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos
 void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
 void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
 void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
+static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size_t nbytes);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -122,4 +127,27 @@ int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argu
       return 1;
    }
    return 0;
+}
+
+static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size_t nbytes) {
+   if (fseek(fich, nbloque * SIZE_BLOQUE, SEEK_SET) != 0 || fwrite(datos, 1, nbytes, fich) != nbytes) {
+      printf("ERROR: no se pudo escribir el bloque %ld en particion.bin\n", nbloque);
+   }
+}
+
+void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich) {
+   EscribeEnParticion(fich, BLOQUE_INODOS, inodos, SIZE_BLOQUE);
+   EscribeEnParticion(fich, BLOQUE_DIRECTORIO, directorio, MAX_FICHEROS * sizeof(EXT_ENTRADA_DIR));
+}
+
+void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich) {
+   EscribeEnParticion(fich, BLOQUE_BYTEMAPS, ext_bytemaps, SIZE_BLOQUE);
+}
+
+void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich) {
+   EscribeEnParticion(fich, BLOQUE_SUPERBLOQUE, ext_superblock, SIZE_BLOQUE);
+}
+
+void GrabarDatos(EXT_DATOS *memdatos, FILE *fich) {
+   EscribeEnParticion(fich, PRIM_BLOQUE_DATOS, memdatos, (size_t) MAX_BLOQUES_DATOS * SIZE_BLOQUE);
 }
