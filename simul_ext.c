@@ -31,6 +31,7 @@ void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
 void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
 void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
 static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size_t nbytes);
+static int LeerComando(char *comando);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -44,7 +45,7 @@ int main() {
    EXT_ENTRADA_DIR directorio[MAX_FICHEROS];
    EXT_DATOS memdatos[MAX_BLOQUES_DATOS];
    EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];
-   int entradadir;
+   int leido;
    int grabardatos = 0;
    FILE *fent;
 
@@ -70,15 +71,23 @@ int main() {
    // Buce de tratamiento de comandos
    for (;;){
       do {
-      printf (">> ");
-      fflush(stdout);
-      fgets(comando, LONGITUD_COMANDO, stdin);
-      } while (ComprobarComando(comando,orden,argumento1,argumento2) !=0);
-      if (strcmp(orden,"dir")==0) {
-         Directorio(directorio,&ext_blq_inodos);
-         continue;
+         printf(">> ");
+         fflush(stdout);
+         leido = LeerComando(comando);
+         if (leido < 0) {            // fin de la entrada (Ctrl+D): se sale guardando
+            printf("\n");
+            strcpy(comando, "salir");
+         } else if (leido > 0) {     // linea demasiado larga
+            printf("ERROR: comando demasiado largo (maximo %d caracteres)\n", LONGITUD_COMANDO - 2);
+            comando[0] = '\0';
          }
-      // ... PENDIENTE
+      } while (ComprobarComando(comando, orden, argumento1, argumento2) != 0);
+
+      // PENDIENTE: info, bytemaps, dir, imprimir, rename, remove y copy
+      if (strcmp(orden, "salir") != 0) {
+         printf("Comando %s pendiente de implementar\n", orden);
+         continue;
+      }
 
       // Escritura de metadatos en comandos rename, remove, copy     
       Grabarinodosydirectorio(directorio,&ext_blq_inodos,fent);
@@ -150,4 +159,17 @@ void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich) {
 
 void GrabarDatos(EXT_DATOS *memdatos, FILE *fich) {
    EscribeEnParticion(fich, PRIM_BLOQUE_DATOS, memdatos, (size_t) MAX_BLOQUES_DATOS * SIZE_BLOQUE);
+}
+
+static int LeerComando(char *comando) {
+   int c;
+
+   if (fgets(comando, LONGITUD_COMANDO, stdin) == NULL)
+      return -1;
+   if (strchr(comando, '\n') == NULL && !feof(stdin)) {
+      while ((c = getchar()) != '\n' && c != EOF)
+         ;
+      return 1;
+   }
+   return 0;
 }
