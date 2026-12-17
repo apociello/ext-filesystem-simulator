@@ -35,6 +35,7 @@ void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
 static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size_t nbytes);
 static int LeerComando(char *comando);
 static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo);
+static int NombreValido(const char *nombre);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -100,14 +101,17 @@ int main() {
          Directorio(directorio, &ext_blq_inodos);
          continue;
       }
-      
-      // PENDIENTE: imprimir, rename, remove y copy
 
-      if (strcmp(orden, "salir") != 0) {
+      if (strcmp(orden, "rename") == 0) {
+         if (Renombrar(directorio, &ext_blq_inodos, argumento1, argumento2) != 0)
+            continue;
+
+      // PENDIENTE: imprimir, remove y copy
+      } else if (strcmp(orden, "salir") != 0) {
          printf("Comando %s pendiente de implementar\n", orden);
          continue;
       }
-
+      
       // Escritura de metadatos en comandos rename, remove, copy     
       Grabarinodosydirectorio(directorio,&ext_blq_inodos,fent);
       GrabarByteMaps(&ext_bytemaps,fent);
@@ -238,4 +242,49 @@ static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo) {
    while (n < MAX_NUMS_BLOQUE_INODO && inodo->i_nbloque[n] != NULL_BLOQUE)
       n++;
    return n;
+}
+
+int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre) {
+   unsigned short ninodo;
+
+   (void) inodos;   // no hace falta: el nombre esta en el directorio
+   for (int i = 0; i < MAX_FICHEROS; i++) {
+      ninodo = directorio[i].dir_inodo;
+      if (ninodo == NULL_INODO || ninodo == INODO_RAIZ || ninodo >= MAX_INODOS)
+         continue;
+      if (strncmp(directorio[i].dir_nfich, nombre, LEN_NFICH) == 0)
+         return i;
+   }
+   return -1;
+}
+
+static int NombreValido(const char *nombre) {
+   if (strlen(nombre) >= LEN_NFICH) {
+      printf("ERROR: el nombre %s es demasiado largo (maximo %d caracteres)\n", nombre, LEN_NFICH - 1);
+      return 0;
+   }
+   if (strcmp(nombre, ".") == 0 || strcmp(nombre, "..") == 0) {
+      printf("ERROR: el nombre %s esta reservado\n", nombre);
+      return 0;
+   }
+   return 1;
+}
+
+int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo) {
+   int pos = BuscaFich(directorio, inodos, nombreantiguo);
+
+   if (pos < 0) {
+      printf("ERROR: Fichero %s no encontrado\n", nombreantiguo);
+      return -1;
+   }
+   if (BuscaFich(directorio, inodos, nombrenuevo) >= 0) {
+      printf("ERROR: El fichero %s ya existe\n", nombrenuevo);
+      return -1;
+   }
+   if (!NombreValido(nombrenuevo))
+      return -1;
+
+   memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
+   strcpy(directorio[pos].dir_nfich, nombrenuevo);
+   return 0;
 }
