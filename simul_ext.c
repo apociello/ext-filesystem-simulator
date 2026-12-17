@@ -8,6 +8,7 @@
 #define BLOQUE_BYTEMAPS    1
 #define BLOQUE_INODOS      2
 #define BLOQUE_DIRECTORIO  3
+#define NUM_BLOQUES_BYTEMAP 25 /* elementos del bytemap de bloques que muestra "bytemaps" */
 
 // PROTOTYPES
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
@@ -82,8 +83,17 @@ int main() {
             comando[0] = '\0';
          }
       } while (ComprobarComando(comando, orden, argumento1, argumento2) != 0);
-
-      // PENDIENTE: info, bytemaps, dir, imprimir, rename, remove y copy
+      
+      // Comandos de solo lectura: no hay que grabar nada
+      if (strcmp(orden, "info") == 0) {
+         LeeSuperBloque(&ext_superblock);
+         continue;
+      }
+      if (strcmp(orden, "bytemaps") == 0) {
+         Printbytemaps(&ext_bytemaps);
+         continue;
+      }
+      // PENDIENTE: dir, imprimir, rename, remove y copy
       if (strcmp(orden, "salir") != 0) {
          printf("Comando %s pendiente de implementar\n", orden);
          continue;
@@ -172,4 +182,24 @@ static int LeerComando(char *comando) {
       return 1;
    }
    return 0;
+}
+
+void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
+   printf("Bloque %u Bytes\n", psup->s_block_size);
+   printf("inodos particion = %u\n", psup->s_inodes_count);
+   printf("inodos libres = %u\n", psup->s_free_inodes_count);
+   printf("Bloques particion = %u\n", psup->s_blocks_count);
+   printf("Bloques libres = %u\n", psup->s_free_blocks_count);
+   printf("Primer bloque de datos = %u\n", psup->s_first_data_block);
+}
+
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps) {
+   printf("Inodos :");
+   for (int i = 0; i < MAX_INODOS; i++)
+      printf("%d ", ext_bytemaps->bmap_inodos[i]);
+      
+   printf("\nBloques [0-%d] :", NUM_BLOQUES_BYTEMAP - 1);
+   for (int i = 0; i < NUM_BLOQUES_BYTEMAP; i++)
+      printf("%d ", ext_bytemaps->bmap_bloques[i]);
+   printf("\n");
 }
