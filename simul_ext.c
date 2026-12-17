@@ -8,7 +8,8 @@
 #define BLOQUE_BYTEMAPS    1
 #define BLOQUE_INODOS      2
 #define BLOQUE_DIRECTORIO  3
-#define NUM_BLOQUES_BYTEMAP 25 /* elementos del bytemap de bloques que muestra "bytemaps" */
+#define NUM_BLOQUES_BYTEMAP 25   // elementos del bytemap de bloques que muestra "bytemaps"
+#define INODO_RAIZ 2             // inodo del directorio "."
 
 // PROTOTYPES
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
@@ -33,6 +34,7 @@ void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
 void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
 static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size_t nbytes);
 static int LeerComando(char *comando);
+static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -93,7 +95,14 @@ int main() {
          Printbytemaps(&ext_bytemaps);
          continue;
       }
-      // PENDIENTE: dir, imprimir, rename, remove y copy
+
+      if (strcmp(orden, "dir") == 0) {
+         Directorio(directorio, &ext_blq_inodos);
+         continue;
+      }
+      
+      // PENDIENTE: imprimir, rename, remove y copy
+
       if (strcmp(orden, "salir") != 0) {
          printf("Comando %s pendiente de implementar\n", orden);
          continue;
@@ -119,14 +128,14 @@ int main() {
 // FUNCTIONS
 int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2) {
    char sobrante[LONGITUD_COMANDO];
-   int leidos, nargs, i;
+   int leidos, nargs;
 
    orden[0] = argumento1[0] = argumento2[0] = '\0';
    leidos = sscanf(strcomando, "%99s %99s %99s %99s", orden, argumento1, argumento2, sobrante);
    if (leidos <= 0)
       return 1;                     /* linea vacia: se vuelve a pedir sin mensaje */
 
-   for (i = 0; orden[i] != '\0'; i++)
+   for (int i = 0; orden[i] != '\0'; i++)
       orden[i] = (char) tolower((unsigned char) orden[i]);
 
    if (strcmp(orden, "info") == 0 || strcmp(orden, "bytemaps") == 0 ||
@@ -202,4 +211,31 @@ void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps) {
    for (int i = 0; i < NUM_BLOQUES_BYTEMAP; i++)
       printf("%d ", ext_bytemaps->bmap_bloques[i]);
    printf("\n");
+}
+
+void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
+   unsigned short ninodo;
+   EXT_SIMPLE_INODE *inodo;
+
+   for (int i = 0; i < MAX_FICHEROS; i++) {
+      ninodo = directorio[i].dir_inodo;
+      if (ninodo == NULL_INODO || ninodo == INODO_RAIZ || ninodo >= MAX_INODOS)
+         continue;
+
+      inodo = &inodos->blq_inodos[ninodo];
+      printf("%.*s\ttamaño:%u\tinodo:%u bloques:", LEN_NFICH, directorio[i].dir_nfich, inodo->size_fichero, ninodo);
+
+      int nbloques = NumBloquesFichero(inodo);
+      for (int j = 0; j < nbloques; j++)
+         printf(" %u", inodo->i_nbloque[j]);
+      printf("\n");
+   }
+}
+
+static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo) {
+   int n = 0;
+
+   while (n < MAX_NUMS_BLOQUE_INODO && inodo->i_nbloque[n] != NULL_BLOQUE)
+      n++;
+   return n;
 }
