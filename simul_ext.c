@@ -36,6 +36,7 @@ static void EscribeEnParticion(FILE *fich, long nbloque, const void *datos, size
 static int LeerComando(char *comando);
 static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo);
 static int NombreValido(const char *nombre);
+static int BloqueValido(unsigned short nbloque);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -99,6 +100,11 @@ int main() {
 
       if (strcmp(orden, "dir") == 0) {
          Directorio(directorio, &ext_blq_inodos);
+         continue;
+      }
+
+      if (strcmp(orden, "imprimir") == 0) {
+         Imprimir(directorio, &ext_blq_inodos, memdatos, argumento1);
          continue;
       }
 
@@ -286,5 +292,42 @@ int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombrea
 
    memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
    strcpy(directorio[pos].dir_nfich, nombrenuevo);
+   return 0;
+}
+
+static int BloqueValido(unsigned short nbloque) {
+   return nbloque >= PRIM_BLOQUE_DATOS && nbloque < MAX_BLOQUES_PARTICION;
+}
+
+int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre) {
+   unsigned char texto[MAX_NUMS_BLOQUE_INODO * SIZE_BLOQUE] = {0};
+   unsigned int copiados = 0;
+   int pos = BuscaFich(directorio, inodos, nombre);
+
+   if (pos < 0) {
+      printf("ERROR: Fichero %s no encontrado\n", nombre);
+      return -1;
+   }
+
+   EXT_SIMPLE_INODE *inodo = &inodos->blq_inodos[directorio[pos].dir_inodo];
+   int nbloques = NumBloquesFichero(inodo);
+
+   for (int j = 0; j < nbloques; j++) {
+      unsigned short nbloque = inodo->i_nbloque[j];
+      if (!BloqueValido(nbloque)) {
+         printf("ERROR: el inodo de %s apunta al bloque %u, que no es de datos\n", nombre, nbloque);
+         return -1;
+      }
+      memcpy(&texto[copiados], memdatos[nbloque - PRIM_BLOQUE_DATOS].dato, SIZE_BLOQUE);
+      copiados += SIZE_BLOQUE;
+   }
+
+   // El ultimo bloque puede estar a medias: solo se muestran size_fichero bytes
+   unsigned int tamano = inodo->size_fichero;
+   if (tamano > copiados)
+      tamano = copiados;
+   fwrite(texto, 1, tamano, stdout);
+   if (tamano == 0 || texto[tamano - 1] != '\n')
+      printf("\n");
    return 0;
 }
