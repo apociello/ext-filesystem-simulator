@@ -37,6 +37,10 @@ static int LeerComando(char *comando);
 static int NumBloquesFichero(EXT_SIMPLE_INODE *inodo);
 static int NombreValido(const char *nombre);
 static int BloqueValido(unsigned short nbloque);
+static int BuscaEntradaLibre(EXT_ENTRADA_DIR *directorio);
+static int BuscaInodoLibre(EXT_BYTE_MAPS *ext_bytemaps);
+static int BuscaBloqueLibre(EXT_BYTE_MAPS *ext_bytemaps);
+static int CuentaBloquesLibres(EXT_BYTE_MAPS *ext_bytemaps);
 
 int main() {
    char comando[LONGITUD_COMANDO];
@@ -114,7 +118,11 @@ int main() {
       } else if (strcmp(orden, "remove") == 0) {
          if (Borrar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, argumento1, fent) != 0)
             continue;
-      // PENDIENTE: copy
+      } else if (strcmp(orden, "copy") == 0) {
+         if (Copiar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock,
+                    memdatos, argumento1, argumento2, fent) != 0)
+            continue;
+         grabardatos = 1;
       } else if (strcmp(orden, "salir") != 0) {
          printf("Comando %s pendiente de implementar\n", orden);
          continue;
@@ -368,5 +376,103 @@ int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
    // 3. Vaciar la entrada del directorio
    memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
    directorio[pos].dir_inodo = NULL_INODO;
+   return 0;
+}
+
+static int BuscaEntradaLibre(EXT_ENTRADA_DIR *directorio) {
+   for (int i = 1; i < MAX_FICHEROS; i++)
+      if (directorio[i].dir_inodo == NULL_INODO)
+         return i;
+   return -1;
+}
+
+static int BuscaInodoLibre(EXT_BYTE_MAPS *ext_bytemaps) {
+   for (int i = INODO_RAIZ + 1; i < MAX_INODOS; i++)
+      if (ext_bytemaps->bmap_inodos[i] == 0)
+         return i;
+   return -1;
+}
+
+static int BuscaBloqueLibre(EXT_BYTE_MAPS *ext_bytemaps) {
+   for (int b = PRIM_BLOQUE_DATOS; b < MAX_BLOQUES_PARTICION; b++)
+      if (ext_bytemaps->bmap_bloques[b] == 0)
+         return b;
+   return -1;
+}
+
+static int CuentaBloquesLibres(EXT_BYTE_MAPS *ext_bytemaps) {
+   int libres = 0;
+   for (int b = PRIM_BLOQUE_DATOS; b < MAX_BLOQUES_PARTICION; b++)
+      if (ext_bytemaps->bmap_bloques[b] == 0)
+         libres++;
+   return libres;
+}
+
+int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+           EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
+           EXT_DATOS *memdatos, char *nombreorigen, char *nombredestino, FILE *fich) {
+   (void) fich;   // se graba en main despues del comando
+
+   // --- Comprobaciones ---
+   int posorigen = BuscaFich(directorio, inodos, nombreorigen);
+   if (posorigen < 0) {
+      printf("ERROR: Fichero %s no encontrado\n", nombreorigen);
+      return -1;
+   }
+   if (BuscaFich(directorio, inodos, nombredestino) >= 0) {
+      printf("ERROR: El fichero %s ya existe\n", nombredestino);
+      return -1;
+   }
+   if (!NombreValido(nombredestino))
+      return -1;
+
+   int entrada = BuscaEntradaLibre(directorio);
+   if (entrada < 0) {
+      printf("ERROR: el directorio esta lleno\n");
+      return -1;
+   }
+   int ninodo = BuscaInodoLibre(ext_bytemaps);
+   if (ninodo < 0) {
+      printf("ERROR: no quedan inodos libres\n");
+      return -1;
+   }
+
+   EXT_SIMPLE_INODE *origen = &inodos->blq_inodos[directorio[posorigen].dir_inodo];
+   int nbloques = NumBloquesFichero(origen);
+   for (int j = 0; j < nbloques; j++) {
+      if (!BloqueValido(origen->i_nbloque[j])) {
+         printf("ERROR: el inodo de %s apunta al bloque %u, que no es de datos\n", nombreorigen, origen->i_nbloque[j]);
+         return -1;
+      }
+   }
+
+   if (CuentaBloquesLibres(ext_bytemaps) < nbloques) {
+      printf("ERROR: no hay bloques libres suficientes (hacen falta %d)\n", nbloques);
+      return -1;
+   }
+
+   // --- 1. Reservar el inodo y copiar el tamano ---
+   ext_bytemaps->bmap_inodos[ninodo] = 1;
+   ext_superblock->s_free_inodes_count--;
+   EXT_SIMPLE_INODE *destino = &inodos->blq_inodos[ninodo];
+   destino->size_fichero = origen->size_fichero;
+   for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++)
+      destino->i_nbloque[j] = NULL_BLOQUE;
+
+   // --- 2. Copiar cada bloque en el primer bloque libre ---
+   for (int j = 0; j < nbloques; j++) {
+      unsigned short borigen = origen->i_nbloque[j];
+      unsigned short bdestino = (unsigned short) BuscaBloqueLibre(ext_bytemaps);
+      memcpy(memdatos[bdestino - PRIM_BLOQUE_DATOS].dato, memdatos[borigen - PRIM_BLOQUE_DATOS].dato, SIZE_BLOQUE);
+      ext_bytemaps->bmap_bloques[bdestino] = 1;
+      ext_superblock->s_free_blocks_count--;
+      destino->i_nbloque[j] = bdestino;
+   }
+
+   // --- 3. Entrada en el directorio ---
+   memset(directorio[entrada].dir_nfich, 0, LEN_NFICH);
+   strcpy(directorio[entrada].dir_nfich, nombredestino);
+   directorio[entrada].dir_inodo = (unsigned short) ninodo;
+   
    return 0;
 }
