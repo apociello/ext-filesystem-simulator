@@ -111,8 +111,10 @@ int main() {
       if (strcmp(orden, "rename") == 0) {
          if (Renombrar(directorio, &ext_blq_inodos, argumento1, argumento2) != 0)
             continue;
-
-      // PENDIENTE: imprimir, remove y copy
+      } else if (strcmp(orden, "remove") == 0) {
+         if (Borrar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, argumento1, fent) != 0)
+            continue;
+      // PENDIENTE: copy
       } else if (strcmp(orden, "salir") != 0) {
          printf("Comando %s pendiente de implementar\n", orden);
          continue;
@@ -329,5 +331,42 @@ int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *mem
    fwrite(texto, 1, tamano, stdout);
    if (tamano == 0 || texto[tamano - 1] != '\n')
       printf("\n");
+   return 0;
+}
+
+int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+           EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
+           char *nombre, FILE *fich) {
+   (void) fich;   // se graba en main despues del comando
+
+   int pos = BuscaFich(directorio, inodos, nombre);
+   if (pos < 0) {
+      printf("ERROR: Fichero %s no encontrado\n", nombre);
+      return -1;
+   }
+
+   unsigned short ninodo = directorio[pos].dir_inodo;
+   EXT_SIMPLE_INODE *inodo = &inodos->blq_inodos[ninodo];
+
+   // 1. Liberar los bloques de datos
+   for (int j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+      unsigned short nbloque = inodo->i_nbloque[j];
+      if (BloqueValido(nbloque) && ext_bytemaps->bmap_bloques[nbloque] != 0) {
+         ext_bytemaps->bmap_bloques[nbloque] = 0;
+         ext_superblock->s_free_blocks_count++;
+      }
+      inodo->i_nbloque[j] = NULL_BLOQUE;
+   }
+
+   // 2. Liberar el inodo
+   inodo->size_fichero = 0;
+   if (ext_bytemaps->bmap_inodos[ninodo] != 0) {
+      ext_bytemaps->bmap_inodos[ninodo] = 0;
+      ext_superblock->s_free_inodes_count++;
+   }
+
+   // 3. Vaciar la entrada del directorio
+   memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
+   directorio[pos].dir_inodo = NULL_INODO;
    return 0;
 }
